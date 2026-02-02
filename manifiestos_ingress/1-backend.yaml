@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kubernetes.io/change-cause: "Tarea v1"
+  name: deployment-back
+  labels:
+    app: back
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: back
+  template:
+    metadata:
+      labels:
+        app: back
+    spec:
+      containers:
+      - name: back-symfony
+        image: dbastidas/symfony-k8s-back:v5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: service-back
+spec:
+  type: ClusterIP
+  selector:
+    app: back
+  ports:
+    - protocol: TCP
+      port: 8080
+      targetPort: 80
+      # nodePort: 30000 Puedo especificar el que yo quiera
+

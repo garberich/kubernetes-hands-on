@@ -1,0 +1,28 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: back-and-front-ingress
+spec:
+  ingressClassName: nginx #Especifica que usara el controlador de Nginx
+  rules:
+    - host: my-super-app.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: service-back
+                port:
+                  number: 8080
+    - host: my-super-app.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: service-front
+                port:
+                  number: 80
+

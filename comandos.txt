@@ -1,0 +1,143 @@
+-------INTRODUCCION------
+*****Instalar minikube*****
+- Ya debe tener Docker instalado
+- Copiar y pegar el comando de instalacion de minikube desde la pagina de minikube
+- minikube start
+- kubectl no esta instalado. Para usarlo toca ejecutar el kubectl dentro de minikube, por ejemplo: minikube kubectl -- get po -A
+- Podemos configurar un alias en Linux para que cada vez que ejecutemos el comando kubectl se ejecute el kubectl de minikube:
+	nano .bashrc
+	anadir el alias: alias kubectl="minikube kubectl --"
+	source .bashrc
+
+kubectl api-resources: Ver los recursos y sus diminutivos en kubectl
+
+-------PODS--------
+Dentro de la arquitectura de Kubernetes se puede decir que el pod es el recurso de mas bajo nivel
+
+Dentro de un POD puedo tener varios contenedores, y estos se pueden comunicar. Si un contenedor esta escuchando por el puerto 80 y quiero levantar otro contentedor 
+que escuche por el mismo puerto, pues no podra e informara el error. Toca configurar el segundo contenedor para que escuche por otro puero, como el 8080.
+
+******Comandos******
+Ejecutar un pod manualmente: kubectl run pod1 --image=nginx
+Ver los logs de un pod: kubectl logs pod_name
+Ver los detalles de un pod: kubectl describe pod pod_name
+Eliminar un pod: kubectl delete pod pod_name
+Ingresar al contenido de un pod desde Docker: docker ps -a Para ver los contenedores en ejecución, en este caso se vera el contenedor de minikube
+					      kubectl describe pod pod_name Extraer de esta informacion la IP del pod
+					      docker exec -it id_contenedor bash Para entrar al contenedor de minikube
+					      curl ip_pod Para ver el contenido del pod, en este caso sería la imagen nginx corriendo
+Ingresar al pod: kubectl exec -it pod_name -- bash
+Ver los errores de un contendor especifico de un pod: kubectl logs nombre_pod -c nombre_contenedor_dentro_del_pod
+Entrar a un contenedor especifico de un pod: kubectl exec -it nombre_pod -c nombre_contendor_dentro_del_pod -- bash
+Filtrar los pods con la palabra image y ver qué imagen están ejecutando: kubectl describe po | grep image
+
+
+-------MANIFIESTOS-----------
+Evitar que los contenedores dentro de un pod compartan el puerto. Esto trae problemas
+
+*****Comandos******
+Aplicar un manifiesto: kubectl apply -f manifiesto.yaml
+Eliminar manifiesto: kubectl delete -f manifiesto.yaml
+Entrar al contenedor de un pod del manifiesto: kubectl exec -it nombre_pod -c nombre_contendor_dentro_del_pod -- bash
+
+
+--------LABELS------------
+Permite identificar los pods
+
+*****Comandos*****
+Listar los pods con sus labels: kubectl get po --show-labels
+Listar los pods filtrando por label: kubectl get po -l app=back (Filtra los pod cuyos label sean app=back)
+
+
+-------REPLICA SET-----------
+Permite que se levanten automáticamente los pods si ocurre algún problema con ellos. Mientras los manifiestos simples levantan los pods, no evaluan
+su estado. Para esto existe el replica set
+
+Un replicaSet sabe que un pod es suyo gracias al uso de los labels y al owner reference o selector
+
+Se recomienda mantener un número adecuado de replicas
+
+******Comandos******
+Listar los replica set: kubectl get rs
+Listar los replica set y los label: kubectl get rs --show-labels
+
+
+----------DEPLOYMENTS----------
+Al igual que el replica set, permite administrar varios pods y se asegura de que estén siempre en ejecución el número de pods deseado, pero
+además el Deployment se asegura de que la versión de los contenedores esté actualizada. Con el replica set, si cambio la version de la
+imagen, ésta no se aplica hasta eliminar el nodo y que se vuelva a crear automaticamente. En cambio con el deployment se realiza la actualización
+automaticamente.
+
+El deployment lo que hace es crear otro recurso de replica set nuevo con la versión actualizada y no borra el replica set con la versión
+anterior hasta asegurarse de que el nuevo replica set funcione correctamente
+
+******Comandos******
+Agregar Change cause: La causa del cambio en el despliegue: annotations:
+    								kubernetes.io/change-cause: "Imagen de Nginx 1.21"
+    								
+Revisar el historial de los deployment y su causa de cambio: kubectl rollout history deployment nombre-deployment
+Devolverme a una versión anterior del deployment: kubectl rollout undo deployment nombre-deployment --to-revision=1
+
+
+----------SERVICIOS----------
+
+******Introducción******
+ENDPOINT: Lista de IPs de todos los pods. Si dentro del replica set se cae un pod entonces se crea uno nuevo con una nueva IP y esta IP se actualiza dentro del ENDPOINT
+SERVICE: El servicio tiene un punto de entrada (una IP) y cuando es consumido éste dispara a algún pod que esté disponible para distribuir la carga. 
+	Para esto se apoya en el ENDPOINT (lista de IPs de los pods). El SERVICE también incluye el LABEL de la aplicación para buscar los pods
+	activos que cumplan con el LABEL
+
+******Servicios******
+CLUSTERIP: 	Contiene la IP del servicio y nos ayuda a balancear la carga en los pods. 
+		Se apoya en el ENDPOINT (lista de IPs de los pods) para saber qué pod responderá la petición del servicio.
+	   	El CLUSTERIP solo se puede acceder desde el mismo Cluster. Para yo acceder al CLUSTERIP debo crear un NODEPORT.
+	   	
+	   	Crear un pod temporal para hacer curl al clusterip y verificar si hace balanceo de carga: kubectl run curl-test --image=curlimages/curl --rm -it -- sh
+	   	Hacer curl dentro del pod curl temporal y validar el balanceo: curl custom-cluster-ip-service:8080 (custom-cluster-ip-service es el nombre que le dimos al servicio)
+	   		En el archivo svc-cluster-ip.yaml especificamos que el puerto del servicio es el 8080, que a su vez consume el puerto 80 del Replicaset
+
+NODEPORT:	Permite crear un puerto para que yo como usuario pueda acceder al NODO desde afuera.
+		En el manifiesto se puede especificar el puerto que quiero usar y si no lo especifico se me asignará uno automáticamente
+		
+		Al ejecutar el manifiesto veremos el servicio creado.
+		Obtener la IP del cluster de Minikube: minikube ip
+			Con kubectl get svc veremos el servicio creado y el puerto asignado (si no elegimos uno nosotros)
+				NAME                       TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE
+				custom-node-port-service   NodePort    10.99.145.106   <none>        8080:31762/TCP   18m
+
+			Con esta IP podemos consultar el servicio usando el puerto asignado con NODEPORT: curl 192.168.49.2:31762
+			
+INGRESS CONTROLLER: 	Si necesitamos exponer varios servicios dentro del NODO, tendremos el problema de que tendremos la misma IP pero con diferentes NODEPORT
+			EL servicio INGRESS CONTROLLER se apoya en un manifiesto llamado INGRESS-RULES.yaml, donde configuramos qué servicio se debe consumir según
+				el DNS solicitado
+			También se debe crear el manifiesto INGRESS-CONTROLLER.yaml quien será el que consuma las reglas de acceso configuradas en el INGRESS-RULES.yaml
+				Este manifiesto es creado por kubernetes cuando se habilite o instale el servicio ingress
+			
+			Habilitar el Ingress Controller en Minikube: minikube addons enable ingress
+			Obtener la IP del Ingress creado: kubectl get ingress
+			
+			Modificar los hosts de Linux para que mapee el DNS hacia la IP del ingress: nano /etc/hosts
+				Esto lo hacemos porque la IP del ingress no es lo mismo que la IP:PORT del nodeport del frontend
+				Si entramos a http:IP:NODEPORT_FRONT podremos entrar al front pero dentro de este front no podremos acceder al backend
+				No podemos acceder al backend porque el backend es de type:ClusterIP y el CLUSTERIP solo es accesible por medio de un NodePort
+			
+
+----------NAMESPACE Y CONTEXTOS----------
+
+******Introducción******
+Sirve para crear un cluster dentro del cluster. Básicamente sirve para separar los recursos dentro de espacios diferentes
+Se pueden crear tantos como se quiera. Kubernetes tiene un namespace por defecto llamado DEFAULT, donde aloja los recursos que se crean sin especificar el namespace
+Un ejemplo de uso es crear un namespace de desarrollo, otro de pruebas y otro de producción
+El CONTEXTO se usa para especificar en qué NameSpace quiero trabajar. Si ejecuto kubectl get po, el contexto ejecuta el comando sobre el namespace default, a no ser que lo cambie
+Al eliminar un namespace se eliminan también todos los recursos de ese namespace
+
+******Comandos******
+
+Crear un namespace: kubectl create ns nombre-namespace
+Visualizar los recursos de un namespace específico: kubectl get po -n nombre-namespace
+Crear un pod especificando el namespace donde lo quiero crear: kubectl run pod1 --image=nginx -n nombre-namespace
+Eliminar un namespace: kubectl delete ns nombre-namespace
+Cambiar el context: kubectl config set-context --current --namespace=nombre_namespace
+Mostrar todos los pods existentes y el namespace al que pertenecen: kubectl get po --all-namespaces
+								    kubectl get po -A
+
